@@ -46,19 +46,40 @@ const RULES = (() => {
     { keys: ["midnight"], name: "Buy BLACK DIAMOND", what: "Starts BLACK DIAMOND: 10 free spins with sticky cell multipliers, every cell starting at x4." },
   ];
 
-  // Restricted phrase -> replacement, from Stake's jurisdiction-requirements table. Longer
-  // phrases first so "buy bonus" is swapped before "buy" gets a chance at it.
+  // Restricted phrase -> replacement, from Stake's jurisdiction-requirements table
+  // (studio.engine.io/docs/approval-guidelines/jurisdiction-requirements). Three passes, the most specific first,
+  // so that a sentence still says what it said (reviewer, 2026-11-30: "the original context and meaning of each
+  // sentence remain unchanged"):
+  //   SWEEPS_EXACT  a whole label with its own wording: the bonus button's "Buy" (over "Bonus": "buy bonus" is
+  //                 "get bonus" in the table), and a card button with no room for more;
+  //   SWEEPS_SAY    phrases of this game's own copy where a word-for-word swap would change the sentence
+  //                 ("the new board is paid again" is not "the new board is won again"; a bet is a "play amount"
+  //                 wherever it is an amount);
+  //   SWEEPS        Stake's table itself, longer phrases first so "buy bonus" is swapped before "buy" gets at it.
+  const SWEEPS_EXACT = { "buy": "get", "lower the bet": "lower the play" };
+  const SWEEPS_SAY = [
+    ["paying symbols", "win-table symbols"], ["paying symbol", "win-table symbol"],
+    ["is paid again", "is checked for wins again"],
+    ["it is paid and the board refills", "its win is awarded and the board refills"],
+    ["is settled and paid", "is settled and any win is added to your balance"],
+    ["is paid at once", "is awarded at once"], ["pays a jackpot", "awards a jackpot"],
+    ["a buy asks you to confirm", "a bonus asks you to confirm"], ["buy a bonus", "get a bonus"],
+    ["bet too high", "play amount too high"], ["current bet", "current play amount"], ["same bet", "same play amount"],
+    ["your bet", "your play amount"], ["that bet", "that play amount"], ["the bet", "the play amount"],
+  ];
   const SWEEPS = [
+    ["be awarded to player's accounts", "appear in player's accounts"], ["place your bets", "come and play"],
+    ["at the cost of", "for"], ["cost of", "can be played for"],
     ["pay table", "win table"], ["paytable", "win table"], ["payouts", "wins"], ["payout", "win"],
-    ["buying", "getting"], ["gambling", "play"],
-    ["buy bonus", "get bonus"], ["bonus buy", "bonus"], ["total bet", "total play"],
-    ["at the cost of", "for"], ["cost of", "can be played for"], ["pays out", "wins"],
-    ["paid out", "won"], ["pay out", "win"], ["win feature", "play feature"],
-    ["place your bets", "come and play"], ["betting", "playing"], ["bets", "plays"], ["bet", "play"],
-    ["bought", "instantly triggered"], ["buy", "get"], ["purchase", "play"],
+    ["buy bonus", "get bonus"], ["bonus buy", "bonus"], ["total bet", "total play"], ["win feature", "play feature"],
+    ["pays out", "wins"], ["paid out", "won"], ["pay out", "win"],
+    ["buying", "getting"], ["bought", "instantly triggered"], ["buy", "play"], ["purchase", "play"],
+    ["betting", "playing"], ["rebet", "respin"], ["bets", "plays"], ["bet", "play"],
+    ["gambling", "play"], ["gamble", "play"], ["wager", "play"], ["stake", "play amount"],
     ["cash", "coins"], ["money", "coins"], ["currency", "token"], ["credit", "balance"],
-    ["wager", "play"], ["gamble", "play"], ["stake", "play amount"],
-    ["pays", "wins"], ["paid", "won"], ["pay", "win"], ["costs", "is played for"], ["cost", "amount"],
+    ["funds", "balance"], ["fund", "balance"], ["deposit", "get coins"], ["withdraw", "redeem"],
+    ["payer", "winner"], ["paying", "winning"], ["pays", "wins"], ["paid", "won"], ["pay", "win"],
+    ["costs", "is played for"], ["cost", "amount"],
   ];
   // Each replacement word borrows the case of the word it replaces ("Buy Bonus" -> "Get
   // Bonus", "BET" -> "PLAY"), so headings and buttons keep their look.
@@ -71,13 +92,18 @@ const RULES = (() => {
       return w;
     }).join(" ");
   }
-  function T(text, social) {
-    if (!social) return text;
+  const sweep = (text, table) => {
     let out = text;
-    for (const [from, to] of SWEEPS) {
-      out = out.replace(new RegExp("\\b" + from + "\\b", "gi"), m => recase(m, to));
+    for (const [from, to] of table) {
+      out = out.replace(new RegExp("\\b" + from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "gi"), m => recase(m, to));
     }
     return out;
+  };
+  function T(text, social) {
+    if (!social) return text;
+    const s = String(text), core = s.trim(), whole = SWEEPS_EXACT[core.toLowerCase()];
+    if (whole) return s.replace(core, recase(core, whole));
+    return sweep(sweep(s, SWEEPS_SAY), SWEEPS);
   }
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
