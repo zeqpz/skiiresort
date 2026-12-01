@@ -3821,8 +3821,9 @@ const $ = id => document.getElementById(id);
 const restyle = (...els) => { for (const el of els) if (el) void getComputedStyle(el).animationName; };
 const fmt = v => RGS.money(v);
 const TOUCH = matchMedia("(pointer: coarse)").matches && !matchMedia("(pointer: fine)").matches;   // phones/tablets say Tap, not Click
-// A mode's own bet cap from authenticate (gameModes[].maxBet): over it the RGS refuses the round; 0 = the mode is off (XGC)
-const modeOpen = (mode, b = bet()) => { const mx = RGS.modeMaxBet(mode); return mx === null || (mx > 0 && b <= mx); };
+// A mode's own bet cap from authenticate (gameModes[].maxBet): over it the RGS refuses the round. RGS.modeMaxBet gives
+// null for "no cap" - including the maxBet: 0 the live RGS sends for every mode under Gold Coins (XGC)
+const modeOpen = (mode, b = bet()) => { const mx = RGS.modeMaxBet(mode); return mx === null || b <= mx; };
 // Social casinos (Stake.us) forbid a list of gambling terms. Every player-facing string
 // goes through T(): a no-op normally, the sweeps vocabulary when the lobby says social=true.
 const SOCIAL = RGS.social;

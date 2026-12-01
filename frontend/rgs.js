@@ -226,11 +226,13 @@ const RGS = (() => {
     },
 
     /** A mode's own bet cap (gameModes[].maxBet, micro-units) or null when the RGS gives none.
-     *  0 means the mode is disabled for this player/currency (seen for every mode under XGC). */
+     *  The live RGS sends maxBet: 0 for EVERY mode under XGC (Gold Coins): 0 means "no cap of its own for this
+     *  mode", not "this mode is off". Reading it as "off" locked the whole game under GC - no base spin, no bonus
+     *  mode, no /play request (Engine's stake.us test, 2026-11-30). Check: tools/gc_wallet_check.py. */
     modeMaxBet(mode) {
       const modes = (state.config && state.config.gameModes) || [];
       const m = modes.find(x => x.mode === mode);
-      return (m && typeof m.maxBet === "number") ? m.maxBet : null;
+      return (m && typeof m.maxBet === "number" && m.maxBet > 0) ? m.maxBet : null;
     },
 
 
