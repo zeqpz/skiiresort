@@ -25,6 +25,11 @@
 //   Layers.layout()                 after a re-fit (placeScenery)
 //   Layers.scene(name)              "normal" | "zombie" | "midnight" | "nitro"
 //   Layers.mood(name)               that scene's light on the yeti: { ground, body } (hex), for Yeti.mood
+//
+// A phone (window.MOBILE, 2026-11-30: Engine's iPhone 12 reloaded and crashed) gets none of the depth: the two leaning
+// layers are will-change layers the size of the plate (33 MB each at 3 px per px), every cloud, pine and glint is an
+// animated layer of its own, and the flag is a canvas redrawn 30 times a second. There the flat plate under all this
+// IS the scene - the same picture - and only the still front pieces are laid in the corners, in the base scene.
 (function () {
   "use strict";
   const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -65,6 +70,8 @@
     #layers.off .track, #layers.off .pine, #layers.off .glint { animation-play-state: paused; }
     .lyfront { position: absolute; z-index: 3; display: block; pointer-events: none; user-select: none; transition: filter .9s ease;
       filter: brightness(.86) saturate(.96); }
+    /* (phones: no filters - html.mob - so the corner pieces cannot take a bonus scene's light: they rest there) */
+    html.mob [data-lyscene]:not([data-lyscene="normal"]) > .lyfront { display: none; }
     [data-lyscene="zombie"] > .lyfront { filter: brightness(.92) saturate(.9) sepia(.12) hue-rotate(-20deg); }
     [data-lyscene="midnight"] > .lyfront { filter: brightness(.5) saturate(.85) hue-rotate(12deg); }
     [data-lyscene="nitro"] > .lyfront { filter: brightness(.76) saturate(1.1) sepia(.28); }
@@ -96,6 +103,11 @@
     st.textContent = css;
     document.head.appendChild(st);
     root = el("div"); root.id = "layers"; root.setAttribute("aria-hidden", "true");
+    if (window.MOBILE) {   // (phones: the plate is the scene; the corner pieces only, still - `root` is never put in the page)
+      if (near) for (const f of cfg.front || []) { const im = img(f.src, "lyfront"); near.appendChild(im); parts.front.push({ im, f }); }
+      if (near) near.dataset.lyscene = mode;
+      return;
+    }
 
     // back: the far distance
     const back = el("div", "ly"), bl = el("div", "lean"), bd = el("div", "drift");

@@ -5,6 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>High Peaks</title>
 <link rel="icon" href="data:,">
+<script>
+// The phone tier (Engine live test, 2026-11-30, front v14: "on an iPhone 12 the game page refreshed on its own and then
+// crashed"). Safari kills a page that outgrows its memory, and on iOS every animating, 3D-transformed, will-change or
+// blended element is a GPU layer at its LAYOUT size x DPR^2 under the scaled #app. High Peaks was forked from Falcos
+// before Falcos got this tier (zeqpz/falcos 51a0562 .. 24d9831; the sister games' test, zeqpz/poweroutage), and read
+// window.MOBILE in three places without ever setting it.
+// window.MOBILE (html.mob): every iOS browser, touch phones and tablets, and the lobby's own word for it
+// (device=mobile); ?mobile=1 / ?mobile=0 force it either way (QA). A phone gets: the scene as its one still plate (no
+// layers.js / skyfx.js / scenefx.js, no yeti rig), no 3D lean, camera moves, board pop or idle animation, no filters
+// or blend modes, no idle clips and the win and exit clips held smaller, the music streamed instead of decoded, the
+// effects in mono at 32 kHz. The desktop game is untouched. Measured: tools/highpeaks/qa/phone_mem.py, phone_play.py.
+window.MOBILE = (() => {
+  const p = new URLSearchParams(location.search), q = p.get("mobile");
+  if (q === "1" || q === "0") return q === "1";
+  if (p.get("device") === "mobile") return true;
+  const ua = navigator.userAgent || "", touch = (navigator.maxTouchPoints || 0) > 1;
+  const ios = /iP(hone|od|ad)|CriOS|FxiOS|EdgiOS/.test(ua) || (/Macintosh/.test(ua) && touch) || (navigator.platform === "MacIntel" && touch);
+  const small = Math.min(screen.width || 9999, screen.height || 9999) <= 820;
+  return ios || (touch && (/Android|Mobi|Tablet|Silk|Kindle/i.test(ua) || small));
+})();
+document.documentElement.classList.toggle("mob", window.MOBILE);
+</script>
 <style>
   :root {
     --bg: #070B18;           /* Falcos (art/falcos/STYLE.md): night blues, the sign's neon red, sodium amber, chrome; gold for money */
@@ -3570,6 +3592,73 @@
   .bonusintro.z .wall .wflag { display: block; position: absolute; left: 50%; top: 50%; translate: -50% -50%;
     width: max(100vw, 100vh * 16 / 9); aspect-ratio: 16 / 9; pointer-events: none;
     background: url("assets/scene/layers/spr_flag.webp") 99.25% 30.25% / 8.96% auto no-repeat; filter: saturate(.85); }
+  /* ---------- the phone tier (window.MOBILE, html.mob): Engine's iPhone 12 reloaded and crashed, 2026-11-30 ----------
+     After zeqpz/falcos (51a0562 .. 24d9831) and zeqpz/poweroutage's review 3. WebKit backs every composited layer at
+     its LAYOUT size x DPR^2, and #app is scaled to ~.37 on a phone: one element the size of the board that animates,
+     leans or blends is ~48 MB there. So on a phone nothing the size of the screen is a layer of its own. */
+  /* no filters, backdrop blurs or blend modes anywhere (each is a software-painted or blended layer on iOS) */
+  html.mob *, html.mob *::before, html.mob *::after { filter: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; mix-blend-mode: normal !important; }
+  /* the scenery is absolute, not fixed (WebKit composites a fixed element as a layer of its own; the page never
+     scrolls, so it is the same place), flat and still: the stage's and the wall's perspective drew nothing at a lean of
+     0 but made each a layer (48 MB and 11 MB) */
+  html.mob .camlayer, html.mob #bgwall { position: absolute; }
+  html.mob .stage, html.mob #bgwall { transform: none !important; animation: none !important; }
+  html.mob .stage { transition: none !important; }   /* it cuts round the win screens instead of fading */
+  html.mob .glassfx { display: none !important; }    /* the glass sheen over the board: a blended layer */
+  /* the board never animates as a whole (its pop, lean-in and thud were each a board-sized layer, with layers for all
+     that lies over it); nor does its glow ring */
+  html.mob #board, html.mob .board, html.mob .board.pop, html.mob .board.zoomin { animation: none !important; transition: none !important; scale: 1 !important; }
+  html.mob .board::after, html.mob .board.pop::after { animation: none !important; }
+  html.mob .frameglow, html.mob .board.flash .frameglow { animation: none !important; display: none !important; }
+  html.mob .smear { display: none !important; }      /* no motion-blur smears */
+  /* the banner over the board slams in as a whole (it is the size of the stage: a 48 MB layer for its half second);
+     the rail under the board fades round the win screens and the free-spins counter slides in on it (13 MB each).
+     On a phone they cut in and out - the page's own timers take them off, no animation's end is waited for. */
+  html.mob .banner.show, html.mob .banner.show.out { animation: none !important; }
+  html.mob .banner.show.out, html.mob #fsCard.leaving { visibility: hidden; }
+  html.mob .rail { transition: none !important; }
+  html.mob #fsCard.on, html.mob #fsCard.leaving { animation: none !important; }
+  /* the bonus scenes hold still and cut in: the plate under the wash, off the page once the scene is back, and the day
+     plate under it not drawn meanwhile (each a decoded picture the size of the wall) */
+  html.mob #bgalt { transition: none !important; }
+  html.mob #bgalt:not(.on) { display: none !important; }
+  html.mob #bgwall.altup { background-image: none !important; }
+  html.mob #bgalt .zclouds { display: none !important; }
+  /* the "sign patch" laid over each plate while playing is an empty picture in High Peaks (every pixel transparent: a
+     leftover of Falcos's shop sign), yet it is decoded like any other - 5.8 MB for nothing, twice in a bonus. A phone
+     draws the plates without it; nothing on screen changes. */
+  html.mob body:not(.features-up) #bgwall { background: #070B18 var(--wall-img) var(--wall-x, 50%) var(--wall-y, 50%) / var(--wall-scale) no-repeat; }
+  html.mob body:not(.features-up) #bgalt { background: #070B18 var(--alt, none) var(--wall-x, 50%) var(--wall-y, 50%) / var(--wall-scale) no-repeat; }
+  /* the win screens: no burst sprite sheet (never fetched on a phone), no screen-sized flash, no fade of the whole screen */
+  html.mob .fxsprite.twburst, html.mob .twflash { display: none !important; }
+  html.mob .totalwin { transition: none !important; }
+  /* the Bonus panel cuts in and holds still: its pop animated the whole panel, its snow is two will-change layers
+     falling for ever and each card's picture a slow zoom of its own */
+  html.mob .bonuspop, html.mob .bonuspop.fit { animation: none !important; }
+  /* with no blur behind them the panel and the bar's pop-ups were half-black over a sharp, busy game: a near-black
+     of their own instead, and they cut in (the fade was a layer the size of the screen) */
+  html.mob #bonusWrap .bshop, html.mob .hudpop { background: rgba(10, 10, 14, .93); }
+  html.mob #bonusWrap, html.mob #infoWrap, html.mob #infoWrap .infopanel, html.mob .hudpop { animation: none !important; }
+  html.mob #bonusWrap .bssnow { display: none !important; }
+  html.mob #bonusWrap .bc .bcart { animation: none !important; transition: none !important; will-change: auto !important; }
+  html.mob #bonusWrap .bclogo, html.mob #bonusWrap .bc .bcbtn { animation: none !important; }   /* the logos' bob, the buttons' breathing */
+  /* the bar cuts out of a win screen's way and back (its drop and pop animated the whole bar; hudBack never leaves
+     .back on a phone) */
+  html.mob .bottom, html.mob .bottom.back, html.mob .bottom.away { animation: none !important; transition: none !important; }
+  html.mob .bottom.away { visibility: hidden; }
+  html.mob #jpBar .jp::after { animation: none !important; }   /* the plaques' shine sweep: four layers repainting for ever at idle */
+  html.mob .bonusbtn, html.mob .bonusbtn::before, html.mob .bonusbtn::after, html.mob #bonusBtn, html.mob #bonusBtn::before, html.mob #bonusBtn::after, html.mob .bonusbtn .bglow { animation: none !important; }
+  /* the opening screens cut instead of fading over one another (each fade is a screen-sized layer), the loading
+     screen's grain is gone (a moving layer bigger than the screen), the plates lose the tilt a mouse gives them and
+     their idle drift, and a screen's pictures are not painted while another screen covers it (zeqpz/poweroutage) */
+  html.mob .intro .intrograin { display: none !important; }
+  html.mob .intro, html.mob .features, html.mob body.features-fade #app { transition: none !important; }
+  html.mob .features:not(.up) { visibility: hidden; }
+  html.mob body.features-up #app, html.mob body:has(> #intro:not(.gone)) #app { visibility: hidden; }
+  html.mob .fbox, html.mob .features .fcont .ftxt { transform: none !important; }
+  html.mob .fbox, html.mob .fbox::after, html.mob .fbox .ficon::before, html.mob .fbox .ficon img, html.mob .fbox .fjp { animation: none !important; }
+  html.mob .bonusintro, html.mob .bonusintro .wall, html.mob .bonusintro .inner { transition: none !important; }
+  html.mob .bonusintro .inner { transform: none !important; }
 </style>
 </head>
 <body>
@@ -3741,14 +3830,14 @@
 <script src="assets/spine/pixi.min.js"></script>
 <script src="rgs.js"></script>
 <script src="rules.js"></script>
-<script src="scenefx.js"></script>
-<script src="skyfx.js"></script>
+<!-- (phones, window.MOBILE: the scene is its one still plate - no neon stutter, no weather canvas (snow, spindrift, the
+     northern lights), and the yeti's rig, a WebGL canvas of its own posed every frame, is not loaded) -->
+<script>if (!window.MOBILE) document.write('<script src="scenefx.js"><\/script><script src="skyfx.js"><\/script>');</script>
 <script src="layers.js"></script>
 <script src="icebong.js"></script>
 <script src="boardgl.js"></script>
 <script src="hudfit.js"></script>
-<script src="charrig.js"></script>
-<script src="yeti.js"></script>
+<script>if (!window.MOBILE) document.write('<script src="charrig.js"><\/script><script src="yeti.js"><\/script>');</script>
 <script>
 "use strict";
 
@@ -3960,7 +4049,9 @@ function drawTiles() {
   if (tileForce || !tileGeo) {
     if (!board.offsetWidth) return;
     const fit = board.getBoundingClientRect().width / board.offsetWidth || 1;
-    tileGeo = { k: Math.min(2, (window.devicePixelRatio || 1) * fit), W: board.offsetWidth, H: board.offsetHeight, at: [] };
+    // (phones: 2 device px per css px at most, as the board's own canvas - at 3 it was a 5.8 MB canvas of flat tiles)
+    const tdpr = window.MOBILE ? Math.min(2, window.devicePixelRatio || 1) : (window.devicePixelRatio || 1);
+    tileGeo = { k: Math.min(2, tdpr * fit), W: board.offsetWidth, H: board.offsetHeight, at: [] };
     for (let r = 0; r < REELS; r++) {
       const reel = reelEls[r];
       for (let y = 0; y < ROWS; y++) {
@@ -4117,6 +4208,7 @@ const wanderIO = typeof IntersectionObserver === "function" ? new IntersectionOb
   }
 }) : null;
 function wander(targets, frames, { seg = 6, rate = 8 } = {}) {
+  if (window.MOBILE) return;   // (phones: nothing wanders at idle - each wandering element is a layer of its own)
   let t = 0;
   // the first stretch is a random part of a full one, so the 49 cells (each its own wander)
   // renew at scattered moments instead of all in the same frame every `seg` seconds
@@ -4255,12 +4347,15 @@ const SYMF = { man: null, density: "d16", sheets: new Map(), k: 1 };   // sheets
 // few of those are ever playing at once, which the browser keeps decoded happily.
 const SYM_HOLD = ["land", "idle"];
 const SYM_HOLD_HEADROOM = 1.1;
+// (phones) the win and exit clips' size against the desktop's: they play for under a second, swelling and flying apart
+// (zeqpz/falcos 51a0562 uses the same). All 36 held at this size are ~14 MB of textures; at full size ~38 MB.
+const SYM_PHONE_CLIP = .6;
 // the board's own names for the moments, and the clips that play. The Falcos symbols have idle / land / hit /
 // burn; the base game's "multi" moment (a Multi powering a cell) plays the hit until the new playback lands.
 const CLIP_OF = { drop: "land", win: "hit", multi: "hit" };
 let symReady = null;
 // sheet px per rig unit the biggest symbol needs at rest on this screen, times the headroom -> the density to load
-const symDpr = () => Math.min(window.devicePixelRatio || 1, window.BoardGL && BoardGL.on ? BoardGL.MAX_RES : 99);
+const symDpr = () => Math.min(window.devicePixelRatio || 1, window.MOBILE ? 2 : 99, window.BoardGL && BoardGL.on ? BoardGL.MAX_RES : 99);
 function symWantDensity() {
   const c = cellEls[0] && cellEls[0][0], dpr = symDpr();
   let px = dpr;
@@ -4282,7 +4377,7 @@ function symHoldScale() {
   const unit = Math.min(c.clientWidth * SYM_FIT, c.clientHeight * SYM_FIT) / 100;
   const fit = c.getBoundingClientRect().width / c.offsetWidth;
   const L = Math.max(screen.availWidth || 0, screen.availHeight || 0);
-  const grow = Math.max(1, Math.min(L / innerWidth, L / innerHeight) || 1);
+  const grow = window.MOBILE ? 1 : Math.max(1, Math.min(L / innerWidth, L / innerHeight) || 1);   // (a phone's window does not grow)
   const k = unit * (fit > 0 ? fit : 1) * dpr * grow * SYM_HOLD_HEADROOM / (parseInt(SYMF.density.slice(1), 10) / 10);
   // left at the sheet's own size only when it is that already: with the denser-fitting sheets (2026-11-09)
   // a k of .85-.97 is common, and keeping the whole sheet there held a third more on the GPU than needed
@@ -4295,7 +4390,7 @@ function symSheet(id, clip) {
   if (!s && BoardGL.on) {
     // drawn by the board canvas: every clip is an atlas at the size the screen shows it (the hit and the
     // Multi with the headroom of their pop)
-    const url = `assets/sym/${SYMF.density}/${key}.webp`, k = SYM_HOLD.includes(clip) ? SYMF.k : Math.min(1, SYMF.k * SYM_HEADROOM / SYM_HOLD_HEADROOM);
+    const url = `assets/sym/${SYMF.density}/${key}.webp`, k = SYM_HOLD.includes(clip) ? SYMF.k : Math.min(1, SYMF.k * SYM_HEADROOM / SYM_HOLD_HEADROOM) * (window.MOBILE ? SYM_PHONE_CLIP : 1);   // (phones: the win and exit clips smaller)
     s = { ok: false, ready: null, atlas: null };
     s.ready = BoardGL.atlas(id, clip, url, k).then(a => { s.atlas = a; s.ok = true; }, e => { SYMF.sheets.delete(key); throw e; });
     SYMF.sheets.set(key, s);
@@ -4350,7 +4445,9 @@ function loadSymFrames() {
     // clip at a time, every symbol's at once.
     await Promise.all(ids.map(id => symSheet(id, "land")));
     (async () => {
-      for (const clip of ["hit", "idle", "burn"]) await Promise.all(ids.map(id => (man.symbols[id].clips[clip] ? symSheet(id, clip) : Promise.resolve()).catch(() => {})));
+      // (phones: no idle clip is ever loaded - nothing animates at rest there - and the win and exit clips are held at
+      // SYM_PHONE_CLIP of the size: 87 MB of textures down to ~21)
+      for (const clip of (window.MOBILE ? ["hit", "burn"] : ["hit", "idle", "burn"])) await Promise.all(ids.map(id => (man.symbols[id].clips[clip] ? symSheet(id, clip) : Promise.resolve()).catch(() => {})));
     })();
     return ids.length > 0;
   })().catch(e => { console.warn("animated symbols unavailable:", e); return false; });
@@ -4649,7 +4746,10 @@ function shardLayer() {
     shardCtx = shardCanvas.getContext("2d");
   }
   const w = board.offsetWidth + BURST_PAD * 2, h = board.offsetHeight + BURST_PAD * 2;
-  const dpr = Math.min(2, devicePixelRatio || 1);
+  // (phones: at the density the screen shows it - under #app's scale of ~.37, 2 px per layout px was a 26 MB canvas
+  // for a board drawn ~1070 px across)
+  const fitK = window.MOBILE && board.offsetWidth ? board.getBoundingClientRect().width / board.offsetWidth : 1;
+  const dpr = Math.min(2, (devicePixelRatio || 1) * (fitK > 0 && fitK < 1 ? fitK : 1));
   burstDpr = dpr;
   if (shardCanvas.width !== Math.round(w * dpr) || shardCanvas.height !== Math.round(h * dpr)) {
     shardCanvas.width = Math.round(w * dpr); shardCanvas.height = Math.round(h * dpr);
@@ -4749,7 +4849,9 @@ function burstKit(name, img, upTo = 3) {
 // every symbol's pieces cut ahead of time, one way of tearing it per idle moment once the game has
 // loaded, so the first time a symbol bursts the frame is not held up cutting 30-odd pieces
 function warmBursts() {
-  if (REDUCED_MOTION) return;
+  // (phones: none cut ahead - the tear is only what plays when a symbol's exit clip is not in yet, and cutting every
+  // symbol's kit held ~100 little canvases and all 18 flat pictures decoded; one is cut in ~15 ms when it is wanted)
+  if (REDUCED_MOTION || window.MOBILE) return;
   const jobs = Object.keys(FLAT).flatMap(name => [1, 2, 3].map(upTo => [name, upTo]));
   const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 3000 }) : f => setTimeout(f, 250);
   const next = () => {
@@ -4807,7 +4909,7 @@ function smearOn(cell, name) {
   if (cell.smear) cell.smear.style.backgroundImage = SMEARS[name] ? `url("${SMEARS[name]}")` : "";
 }
 function makeSmears() {
-  if (REDUCED_MOTION) return;
+  if (REDUCED_MOTION || window.MOBILE) return;   // (phones show no motion-blur smears: none are made)
   const names = Object.keys(FLAT), tries = {};
   // one symbol a turn - a few ms of pixel work - close behind one another: the first spin wants them
   // all, and a page drawing every frame has little idle time to wait for
@@ -4859,7 +4961,9 @@ function smokePuff() {
 // the first of them starts (tumbleBoard): the pops that follow one another then never force a
 // layout each, between one tile's classes changing and the next tile being measured
 function burstMeasure(r, y, sym) {
-  if (REDUCED_MOTION || !shardLayer()) return null;
+  // (phones: the burst canvas is not made here - every win measures its cells, and with the exit clips in almost none
+  // tears: the canvas, 8 MB, was made at the first win and held for good. burstIcon makes it when one does.)
+  if (REDUCED_MOTION || !(window.MOBILE ? $("board") : shardLayer())) return null;
   // the picture on the tile: a flat icon, or an animated symbol (its rig box is the icon's own
   // footprint; the pieces are cut from the flat picture of the same symbol)
   const pic = cellEls[r][y].querySelector("img, .rig");
@@ -4874,9 +4978,9 @@ function burstMeasure(r, y, sym) {
   return { pic, name, img, c, drawW: boxW / boxH > ar ? boxH * ar : boxW };
 }
 function burstIcon(m) {
-  if (!m) return;
+  if (!m || (window.MOBILE && !shardLayer())) return;
   const { pic, name, img, c, drawW } = m, t = tempo(), now = performance.now();
-  const kit = burstKit(name || "?", img), col = BURST_COLOUR[artOf(name)] || "#ffffff";
+  const kit = burstKit(name || "?", img, window.MOBILE ? 1 : 3), col = BURST_COLOUR[artOf(name)] || "#ffffff";   // (phones: its one way of tearing)
   // it heats up while it strains (drawn from now on), and blows at the top of the strain
   const b = { from: now, born: now + BURST_AT * t, t, x: c.x, y: c.y, W: c.w, col, rgb: rgbOf(col), glow: glowSprite(col),
               pieces: null, sparks: [], flecks: [], puffs: [] };
@@ -5028,7 +5132,10 @@ function burstStep() {
   }
   ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
   if (bursts.length) burstRaf = requestAnimationFrame(burstStep);
-  else { burstRaf = 0; burstLast = 0; shardWipe(); }
+  else {
+    burstRaf = 0; burstLast = 0; shardWipe();
+    if (window.MOBILE) { shardCanvas.width = 0; shardCanvas.height = 0; }   // (phones: not held between bursts - shardLayer sizes it again)
+  }
 }
 // Each slot sits exactly where its cell is laid out. Offsets, not rects: a rect includes
 // whatever transform the cell is animating through, an offset is the resting slot.
@@ -5111,7 +5218,7 @@ function boardThud(r) {
   // newer one won anyway).
   const k = 0.7 + r * 0.12, ease = "cubic-bezier(.2,.8,.3,1)", bd = $("board");
   if (!REDUCED_MOTION && bd._thud) bd._thud.cancel();
-  if (!REDUCED_MOTION) bd._thud = bd.animate([
+  if (!REDUCED_MOTION && !window.MOBILE) bd._thud = bd.animate([   // (phones: the board is never animated whole - a 48 MB layer)
     { transform: "none", easing: ease },
     { offset: .35, transform: `translateY(${(2.4 * k).toFixed(2)}px) rotate(${(.12 * k).toFixed(3)}deg)`, easing: ease },
     { offset: .7, transform: `translateY(${(-.8 * k).toFixed(2)}px)`, easing: ease },
@@ -5192,7 +5299,7 @@ const Cam = (() => {
   }
   function play(fn, ms) {
     const els = [$("camfar"), $("camnear"), document.querySelector(".stage")];
-    if (els.some(e => !e)) return;
+    if (els.some(e => !e) || window.MOBILE) return;   // (phones: the camera holds still - moving it animates the stage and two window-sized layers, ~65 MB)
     path = fn; t0 = performance.now(); dur = Math.max(1, ms);
     const n = Math.max(2, Math.min(150, Math.round(ms / 33) + 1)), far = [], near = [], st = [];
     for (let i = 0; i < n; i++) {
@@ -6061,13 +6168,42 @@ setTimeout(releaseAudio, 25000);
 const musicRaw = {};
 const fetchMusic = name => musicRaw[name] || (musicRaw[name] =
   fetch(OPUS_OK ? MUSIC[name].ogg : MUSIC[name].aac).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null));
-audioLater.then(() => fetchMusic("base")).then(() => Object.keys(MUSIC).forEach(name => fetchMusic(name)));
+// (phones, 2026-11-30; zeqpz/falcos 24d9831) The music is not decoded at all there: one <audio> element streams the cue
+// that is playing (MUSIC_STREAM, streamTo below - the sister games' way, zeqpz/orleans and poweroutage, which pass on
+// Engine's iPhone 12). decodeAudioData holds a whole cue as float samples - the base loop alone is 28 MB at 48 kHz
+// stereo, 39 MB with the intro beside it, and more while it resamples - and every reload Engine reported on Falcos
+// came as a cue was being decoded. A phone only brings the cue files into the browser's cache, one after another;
+// nothing of them is held. ?musicstream=0 decodes the music as before (QA).
+const MUSIC_STREAM = !!window.MOBILE && !/[?&]musicstream=0\b/.test(location.search);
+if (MUSIC_STREAM) audioLater.then(() => Object.values(MUSIC).reduce((p, m) => p.then(() => fetch(OPUS_OK ? m.ogg : m.aac).then(r => r.blob()).catch(() => {})), Promise.resolve()));
+else audioLater.then(() => fetchMusic("base")).then(() => Object.keys(MUSIC).forEach(name => fetchMusic(name)));
+// Decoded sound on a phone: every decoded sample is a 32-bit float at the context's rate, and High Peaks has 222
+// effects - 64 MB of them as 48 kHz stereo. A phone's context runs at 32 kHz (the sister games' rate) and each effect
+// is kept in mono (monoOf: a plain copy, no second context), a third of that: 21 MB. At most two decode at once.
+// Desktop is untouched: decodeSnd is plain decodeAudioData there.
+const AUDIO_RATE = window.MOBILE ? 32000 : 0;
+function monoOf(buf) {
+  if (!window.MOBILE || !buf || buf.numberOfChannels < 2 || !actx) return buf;
+  try {
+    const k = buf.numberOfChannels, out = actx.createBuffer(1, buf.length, buf.sampleRate), o = out.getChannelData(0);
+    for (let c = 0; c < k; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) o[i] += d[i] / k; }
+    return out;
+  } catch (e) { return buf; }
+}
+let sndBusy = 0;
+const sndWaiting = [];
+function decodeSnd(bytes) {
+  if (!window.MOBILE) return actx.decodeAudioData(bytes);
+  const turn = sndBusy < 2 ? (sndBusy++, Promise.resolve()) : new Promise(r => sndWaiting.push(r));
+  const next = () => { const w = sndWaiting.shift(); if (w) w(); else sndBusy--; };
+  return turn.then(() => actx.decodeAudioData(bytes)).then(monoOf).then(b2 => { next(); return b2; }, e => { next(); throw e; });
+}
 const musicTrack = {};   // name -> Promise<{ buf, at } | null>; at: where the cue's first frame sits in buf, in seconds
 function loadTrack(name) {
   if (musicTrack[name]) return musicTrack[name];
   const m = MUSIC[name];
-  const fromOgg = () => fetchMusic(name).then(b => actx.decodeAudioData(b)).then(buf => ({ buf, at: 0 }));
-  const fromAac = () => (OPUS_OK ? fetch(m.aac).then(r => r.arrayBuffer()) : fetchMusic(name)).then(b => actx.decodeAudioData(b))
+  const fromOgg = () => fetchMusic(name).then(b => decodeSnd(b)).then(buf => ({ buf, at: 0 }));
+  const fromAac = () => (OPUS_OK ? fetch(m.aac).then(r => r.arrayBuffer()) : fetchMusic(name)).then(b => decodeSnd(b))
     .then(buf => ({ buf, at: Math.max(0, (m.aacStart - Math.max(0, m.aacFrames - buf.duration * MUSIC_RATE)) / MUSIC_RATE) }));
   musicTrack[name] = (OPUS_OK ? fromOgg().catch(fromAac) : fromAac()).catch(() => null);   // silence, never a broken round
   return musicTrack[name];
@@ -6079,7 +6215,7 @@ const LOOP_RESUMES = ["base", "menu"];
 // Decoded, the five cues would hold ~70 MB of samples - a lot for a phone. The base game's loop and
 // the intro (which has to hit the moment a bonus lands) stay decoded; each other cue is decoded
 // while the one before it plays (NEXT) or as it is asked for, and let go once it has faded out.
-const MUSIC_KEEP = ["base", "intro"], MUSIC_NEXT = { intro: "bonus", bonus: "total" };
+const MUSIC_KEEP = window.MOBILE ? ["base"] : ["base", "intro"], MUSIC_NEXT = { intro: "bonus", bonus: "total" };
 // Fade the wanted cue up and every other one down, over `fade` seconds. Before the first touch it
 // only records the choice: the browser keeps the sound shut until then. A cue with a head starts
 // from its top, hit first; a cue on the beat of the one it takes over from (the free spins after
@@ -6087,6 +6223,7 @@ const MUSIC_KEEP = ["base", "intro"], MUSIC_NEXT = { intro: "bonus", bonus: "tot
 function musicTo(name, fade = 1.6) {
   music.want = name;
   if (!music.on || !actx) return;
+  if (stream.el) { streamTo(name, fade); return; }   // (phones: streamed, never decoded)
   const live = music.playing[name];
   if (live && !live.leaving) {   // already the one playing
     for (const other of Object.keys(music.playing)) if (other !== name) musicFadeOut(other, fade);
@@ -6149,10 +6286,85 @@ function musicFadeOut(name, fade, when) {
   };
   for (const src of p.srcs) src.stop(gone + .05);
 }
+// (MUSIC_STREAM) the one element the music streams through: made, wired into the music bus and first played in the
+// first touch (iOS lets an element play by itself after that), then handed each cue in turn - a short fade out and in
+// instead of an overlapping cross-fade, and a loop goes round by a seek (a seam of a few ms where it was sample-exact)
+const stream = { el: null, g: null, name: null, swap: 0, loopStart: 0, len: 0, timer: 0, leaving: false, aac: /[?&]musicaac=1\b/.test(location.search) };   // (?musicaac=1: the AAC copies, QA)
+function streamInit() {
+  if (stream.el || !actx) return !!stream.el;
+  try {
+    const el = new Audio();
+    el.preload = "auto";
+    const g = actx.createGain();
+    g.gain.value = 0;
+    g.connect(musicBus);
+    actx.createMediaElementSource(el).connect(g);
+    Object.assign(stream, { el, g });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) el.pause();
+      else if (stream.name && music.on) el.play().catch(() => {});
+    });
+    // The first touch's pointerdown is not a press the browser lets sound start from on a touch screen (that is the
+    // finger's lift, or the click): the element is asked again on each of those until it is playing.
+    const kick = () => { if (stream.name && music.on && el.paused && !el.ended && !document.hidden) el.play().catch(() => {}); if (actx && actx.state === "suspended") actx.resume().catch(() => {}); };
+    for (const t of ["pointerup", "touchend", "click", "keydown"]) addEventListener(t, kick, true);
+  } catch (e) { stream.el = null; return false; }   // (no media source node: the music is decoded as before)
+  return true;
+}
+// seconds into the playing cue's loop
+const streamPos = () => {
+  const el = stream.el, p = el ? el.currentTime - stream.loopStart : 0;
+  return stream.len > 0 && p > 0 ? p % stream.len : 0;
+};
+function streamTo(name, fade) {
+  const m = MUSIC[name], el = stream.el, g = stream.g;
+  if (!m || (stream.name === name && !stream.leaving)) return;
+  const now = actx.currentTime, out = stream.name ? (m.head ? .08 : Math.min(.6, fade)) : 0;
+  if (stream.name && !stream.leaving) {
+    if (LOOP_RESUMES.includes(stream.name)) music.resume[stream.name] = streamPos();
+    g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(g.gain.value, now); g.gain.linearRampToValueAtTime(0, now + out);
+  }
+  const token = ++stream.swap;
+  stream.leaving = true;
+  const swap = () => {
+    if (token !== stream.swap) return;
+    stream.name = name; stream.leaving = false;
+    stream.loopStart = 0; stream.len = m.frames / MUSIC_RATE;
+    g.gain.cancelScheduledValues(actx.currentTime); g.gain.setValueAtTime(0, actx.currentTime);
+    const aac = !OPUS_OK || stream.aac;
+    el.src = aac ? m.aac : m.ogg;
+    el.play().catch(() => {});   // (in the first touch this is the press that lets it play from now on)
+    // an Opus copy the element says it can play and then cannot (an older iOS): the AAC copy, from then on
+    el.onerror = () => { if (stream.aac || token !== stream.swap) return; stream.aac = true; stream.name = null; stream.swap++; streamTo(name, fade); };
+    const go = () => {
+      if (token !== stream.swap) return;
+      const R = MUSIC_RATE;
+      // the AAC copy carries the encoder's frames and a little of the loop's end in front of the cue (aacStart)
+      const at = aac && isFinite(el.duration) ? Math.max(0, (m.aacStart - Math.max(0, m.aacFrames - el.duration * R)) / R) : 0;
+      stream.loopStart = at + (m.headLen || 0) / R;
+      try { el.currentTime = m.head ? at : stream.loopStart + (music.resume[name] || 0); } catch (e) { /* plays from the top */ }
+      const t = actx.currentTime;
+      g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(m.level, t + (m.head ? .02 : fade));
+    };
+    if (el.readyState >= 1) go(); else el.addEventListener("loadedmetadata", go, { once: true });
+  };
+  if (out > 0) setTimeout(swap, out * 1000); else swap();
+  // round the loop: back by its length once it reaches its end (or the file does)
+  if (!stream.timer) stream.timer = setInterval(() => {
+    const e = stream.el;
+    if (!e || !stream.name || stream.leaving || stream.len <= 0 || (e.paused && !e.ended)) return;
+    const end = stream.loopStart + stream.len;
+    if (e.ended || e.currentTime >= end - .03) {
+      try { e.currentTime = stream.loopStart + Math.max(0, Math.min(stream.len - .1, e.currentTime - end)); } catch (x) {}
+      if (e.paused) e.play().catch(() => {});
+    }
+  }, 40);
+}
 // the first touch opens the sound: the wanted loop fades up slowly under the game
 function startMusic() {
   if (music.on || !audio()) return;
   music.on = true;
+  if (MUSIC_STREAM) streamInit();
   musicTo(music.want, 2.5);
 }
 const sfxBuf = {};
@@ -6217,30 +6429,50 @@ const REEL_CURVE = rateCurve(spinPos, REEL_RATE.min, REEL_RATE.max);
 const COUNT_CURVE = rateCurve(p => p * p, .72, 1.95);
 // the payout tally accelerates then eases out; the coin rush is pitched to follow it
 
+// one effect decoded (one decode per file: the names sharing it share the buffer)
+function sfxDecodeOne(name) {
+  if (sfxDecoding[name]) return sfxDecoding[name];
+  if (!sfxRaw[name] || !actx) return Promise.resolve();
+  const url = SFX[name];
+  const dec = sfxDecodeByUrl[url] || (sfxDecodeByUrl[url] = sfxRaw[name].then(b => b && decodeSnd(b))
+    .catch(() => aacOf(url).then(b => b && decodeSnd(b))));   // an Opus copy that will not decode: the AAC
+  return (sfxDecoding[name] = dec
+    .then(buf => { if (buf) sfxBuf[name] = buf; if (window.MOBILE) { delete sfxRaw[name]; delete sfxRawByUrl[url]; } })   // (phones: the file's bytes are let go)
+    .catch(() => {}));   // a missing clip just means silence, never a broken round
+}
 function audio() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx) return null;
   if (!actx) {
-    actx = new Ctx();
+    if (AUDIO_RATE) { try { actx = new Ctx({ sampleRate: AUDIO_RATE }); } catch (e) { actx = null; } }   // (phones; an old webkitAudioContext takes no options)
+    if (!actx) actx = new Ctx();
     // everything routes through one of two buses so the volume sliders (and mute) are a
     // single gain each rather than a change to every source
     sfxBus = actx.createGain(); sfxBus.connect(actx.destination);
     musicBus = actx.createGain(); musicBus.connect(actx.destination);
     applyVolumes();
-    for (const name of Object.keys(SFX)) {
-      const url = SFX[name];   // one decode per file: the names sharing it share the buffer
-      const dec = sfxDecodeByUrl[url] || (sfxDecodeByUrl[url] = sfxRaw[name].then(b => b && actx.decodeAudioData(b))
-        .catch(() => aacOf(url).then(b => b && actx.decodeAudioData(b))));   // an Opus copy that will not decode: the AAC
-      sfxDecoding[name] = dec
-        .then(buf => { if (buf) sfxBuf[name] = buf; })
-        .catch(() => {});   // a missing clip just means silence, never a broken round
+    const names = Object.keys(SFX);
+    if (!window.MOBILE) for (const name of names) sfxDecodeOne(name);
+    else {
+      // (phones) the loading screen's own clips now, the rest one at a time, a beat apart: each stereo decode is let
+      // go for its mono copy, and decoding all 222 at the first touch held every one of those at once. One asked for
+      // before its turn is decoded there and then (sfx).
+      for (const name of SFX_EARLY) sfxDecodeOne(name);
+      const rest = names.filter(name => !SFX_EARLY.includes(name));
+      const pump = () => {
+        const name = rest.shift();
+        if (!name) return;
+        const had = !!sfxDecoding[name];
+        sfxDecodeOne(name).then(() => setTimeout(pump, had ? 0 : 90));
+      };
+      pump();
     }
   }
   if (actx.state === "suspended") actx.resume().catch(() => {});
   return actx;
 }
 // browsers only allow audio once the player has interacted — first gesture opens the context
-addEventListener("pointerdown", () => { audio(); startMusic(); if (actx) loadTrack("intro"); }, { once: true });   // the intro is decoded ahead of the first bonus
+addEventListener("pointerdown", () => { audio(); startMusic(); if (actx && !stream.el && !window.MOBILE) loadTrack("intro"); }, { once: true });   // the intro is decoded ahead of the first bonus
 
 // o (optional): { vol: a level on top of the sound's own (1 = as mixed), pan: -1 left .. 1 right } - what makes the
 // same clip sound like THIS moment: how big the win is, how far along the cascade, which reel it came from.
@@ -6256,7 +6488,7 @@ function sfx(name, rate = 1, o) {
   if (!sfxBuf[name]) {
     // asked for before the clip has decoded (the first press after the page opens): play it
     // the moment it has, as long as that is still the same beat, otherwise let it go
-    const at = performance.now(), pending = sfxDecoding[name];
+    const at = performance.now(), pending = sfxDecoding[name] || (window.MOBILE ? sfxDecodeOne(name) : null);   // (phones: not its turn yet - decoded now)
     if (pending) pending.then(() => { if (sfxBuf[name] && performance.now() - at < 600) sfx(name, rate, o); });
     return;
   }
@@ -6346,6 +6578,7 @@ function landFoley(sym, r) {
 function loopHold(name) {
   if (vol.sfx <= 0) return () => {};
   const ctx = audio();
+  if (ctx && !sfxBuf[name] && window.MOBILE) sfxDecodeOne(name);   // (phones: not its turn yet - decoded now, there the next time)
   if (!ctx || !sfxBuf[name]) return () => {};
   const level = SFX_VOL[name] ?? .4;
   const src = ctx.createBufferSource();
@@ -6372,6 +6605,7 @@ function loopHold(name) {
 function loopSfx(name, ms, curve, gainMul = 1) {   // gainMul: a caller's own trim on the clip's level
   if (vol.sfx <= 0) return () => {};
   const ctx = audio();
+  if (ctx && !sfxBuf[name] && window.MOBILE) sfxDecodeOne(name);   // (phones: not its turn yet - decoded now, there the next time)
   if (!ctx || !sfxBuf[name]) return () => {};
   const level = (SFX_VOL[name] ?? .4) * gainMul;   // this clip's own level, not the player's mix
   const secs = ms / 1000;
@@ -6854,7 +7088,8 @@ function spriteFx(parent, name, { once = true, cls = "", style = {}, before = nu
   }).catch(() => el.remove());
   return el;
 }
-setTimeout(() => { fxSheet("winburst").catch(() => {}); }, 3000);
+// (phones never show it - html.mob .twburst is hidden - and a sheet that size is tens of MB decoded, held from 3 s in)
+if (!window.MOBILE) setTimeout(() => { fxSheet("winburst").catch(() => {}); }, 3000);
 // The Lighter's area goes up: the simple fire - a glow over exactly the cells burning (the area's own shape, 2x3 or
 // 2x2 at the board's edge too), two flickering flame layers and a spray of sparks (owner, 2026-11-13: "add back the
 // simple fire fx that we have for our lighter drop" - the Blender fire sprites are retired)
@@ -6960,10 +7195,12 @@ const Scene = (() => {
       a.style.setProperty("--alt", `url("${p.url}")`);
       a.style.setProperty("--altpatch", `url("${p.patch}")`);   // its building lettering hidden while playing
       a.classList.add("on");
+      if (window.MOBILE) $("bgwall").classList.add("altup");   // (phones: the day plate under it is not held meanwhile)
       if (name === "zombie") { placeSign(); flicker(); } else stopFlicker();
       a.classList.toggle("zombie", name === "zombie");
     } else {
       a.classList.remove("on", "zombie");
+      if (window.MOBILE) { $("bgwall").classList.remove("altup"); a.style.removeProperty("--alt"); a.style.removeProperty("--altpatch"); }   // (phones: the bonus plate is let go)
       stopFlicker();
     }
   }
@@ -8718,13 +8955,17 @@ function assetUrls() {
   for (const n of ["plate_zombie", "plate_nitro", "plate_midnight"]) urls.add(plateUrl("assets/scene/" + n + ".webp"));   // the bonus scenes
   for (const n of ["zombie", "nitro", "midnight"]) urls.add(plateUrl("assets/scene/signpatch_" + n + ".webp"));   // and their play-time sign patches
   // a plate named in :root is the desktop one; on a phone-sized window only its _m twin is drawn
-  return [...new Set([...urls].map(u => /(bonus_wall|scene\/plate_\w+?)\.webp$/.test(u) && !/_m\.webp$/.test(u) ? plateUrl(u) : u))];
+  // (the sign patch too: a phone fetched the desktop's one beside its own)
+  return [...new Set([...urls].map(u => /(bonus_wall|scene\/plate_\w+?|scene\/signpatch_\w+?)\.webp$/.test(u) && !/_m\.webp$/.test(u) ? plateUrl(u) : u))];
 }
 // What the loading screen and the first board do not show waits until the game is up (perf, 2026-11-10: the
 // load bar carried ~16 MB of pictures, a third of them the buy menu, the win screens and the bonus scenes);
 // it comes down right after, long before any of it can be asked for, and is held the same way.
 const LATER_PIC = /assets\/(menu\/|fillup\/|scene\/plate_|scene\/clouds_|(big|mega|xtreme|total)_win|tier_bg|total_bg|bonus_panel|info_panel|banner_box)/;
 function preloadLater() {
+  // (phones: brought into the browser's cache one at a time and not held - a held picture keeps its decoded pixels
+  // once it has been on screen, and these are the win screens, the buy menu and every bonus scene)
+  if (window.MOBILE) { assetUrls().filter(u => LATER_PIC.test(u)).reduce((p, u) => p.then(() => fetch(u).then(r => r.blob()).catch(() => {})), Promise.resolve()); return; }
   for (const u of assetUrls().filter(u => LATER_PIC.test(u))) {
     const img = new Image();
     if (maskUrls.has(u)) img.crossOrigin = "anonymous";
@@ -8754,6 +8995,10 @@ function releaseGonePics() {
     return false;
   };
   for (let i = heldPics.length - 1; i >= 0; i--) if (gone(heldPics[i])) heldPics.splice(i, 1);
+  // (phones: the big pictures are not held once the game is in - what is on screen holds itself. The numerals and
+  // the win lettering stay held: they are small - 5 MB all told - and made afresh for every figure that counts, so
+  // with nothing holding them one bonus asked the server for a digit ~900 times wherever answers are not cached.)
+  if (window.MOBILE) { const keep = heldPics.filter(i => /assets\/(num|glacier)\//.test(i.src)); heldPics.length = 0; heldPics.push(...keep); }
 }
 // Reports how far along it is, from 0 to 1, and settles once everything has either arrived
 // or failed - a missing piece must never hold the game shut.
@@ -9118,7 +9363,7 @@ function headFx(wrap, head, lvl) {
   // the payoff (owner, 2026-11-13: "make the win animations for dopamine"): a burst of gold coins fountaining up and
   // flipping, confetti and sparkles, behind the headline, once each time a tier lands - a burst, not a rain (owner,
   // 2026-11-10: "remove all the things falling behind it")
-  spriteFx(wrap, "winburst", { cls: "twburst", before: wrap.querySelector(".twin"), fadeIn: 120, fadeOut: 380 });
+  if (!window.MOBILE) spriteFx(wrap, "winburst", { cls: "twburst", before: wrap.querySelector(".twin"), fadeIn: 120, fadeOut: 380 });
   const twin = wrap.querySelector(".twin"), flash = wrap.querySelector(".twflash");
   twin.style.setProperty("--knock", f.knock);
   twin.classList.remove("knock"); restyle(twin); twin.classList.add("knock");
@@ -9158,6 +9403,9 @@ function hudBack() {
   const bar = document.querySelector(".bottom");
   if (!bar || !bar.classList.contains("away")) return;
   bar.classList.remove("away");
+  // (phones: it cuts back. Its pop is off there - html.mob - so no animationend would ever take .back off again, and
+  // .back carries pointer-events: none: the whole bar would stop taking a touch after the first win screen)
+  if (window.MOBILE) return;
   bar.classList.add("back");
   bar.addEventListener("animationend", () => bar.classList.remove("back"), { once: true });
 }
@@ -9720,7 +9968,8 @@ function showMenu(el, on) {
     return;
   }
   if (el.hidden) return;
-  if (REDUCED_MOTION || document.hidden) { el.hidden = true; return; }
+  // (phones: a menu cuts out - its exit animated the whole panel, a layer at its layout size x 9 under the scaled page)
+  if (REDUCED_MOTION || document.hidden || window.MOBILE) { el.hidden = true; return; }
   el.classList.add("leaving"); el.inert = true;   // first, so it is never drawn as gone in between
   el.hidden = true;
   // the curve: a quick swell, then a shrink you can see, and only at the end does it fade out
